@@ -4,7 +4,7 @@ NSE end-of-day prices in Turso, plus a read-only API for the FinBalance app. Pri
 
 ## Price loader (root)
 - `npm run fetch` loads the last 5 days. `npm run fetch -- 2024-01-01 2026-11-25` backfills a range. `--dry` parses only.
-- NSE's current file format starts on 2024-01-01. Earlier dates log "no file".
+- Two NSE file layouts are handled: new (from 2024-01-01) and old (back to 1998, no company name, ISIN only from ~2011). Symbols first seen in old files are stored with `active = 0`. Holidays log "skipped".
 - `.github/workflows/daily.yml` runs it at 19:00 IST on weekdays. Secrets: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (write token).
 
 ## API (`api/`, Cloudflare Worker)

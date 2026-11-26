@@ -11,4 +11,14 @@ assert.equal(r.length, 1);                 // bond series and zero close dropped
 assert.equal(r[0].close, 304025);          // paise
 assert.equal(r[0].open, 300050);
 assert.equal(r[0].volume, 12345);
+
+// Old layout (pre-2024): no name column, ISIN optional
+const oldCsv = `SYMBOL,SERIES,OPEN,HIGH,LOW,CLOSE,LAST,PREVCLOSE,TOTTRDQTY,TOTTRDVAL,TIMESTAMP,
+20MICRONS,EQ,46,47.9,45.7,47.55,47.5,46.05,36282,1719201.35,4-JAN-2010,
+X,N1,1,1,1,1,1,1,1,1,4-JAN-2010,
+`;
+const o = parseBhavcopy(oldCsv);
+assert.equal(o.length, 1);
+assert.equal(o[0].close, 4755);
+assert.equal(o[0].name, '');
 console.log('parse ok');

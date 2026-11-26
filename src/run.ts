@@ -11,6 +11,7 @@ const dry = args.includes('--dry');
 const force = args.includes('--force');
 const dates = args.filter((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
 
+const NEW_FORMAT_FROM = '2024-01-01';
 const day = 86400000;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const to = dates[1] ?? iso(new Date(Date.now() + 5.5 * 3600e3)); // today, IST
@@ -25,7 +26,11 @@ if (db) await db.executeMultiple(readFileSync(new URL('../schema.sql', import.me
 
 // null = no file that day (weekend/holiday/not published yet)
 async function download(date: string): Promise<string | null> {
-  const url = `https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_${date.replaceAll('-', '')}_F_0000.csv.zip`;
+  const [y, m, d] = date.split('-');
+  const mon = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][+m - 1];
+  const url = date >= NEW_FORMAT_FROM
+    ? `https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_${y}${m}${d}_F_0000.csv.zip`
+    : `https://nsearchives.nseindia.com/content/historical/EQUITIES/${y}/${mon}/cm${d}${mon}${y}bhav.csv.zip`;
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
@@ -42,7 +47,9 @@ async function download(date: string): Promise<string | null> {
 
 async function save(date: string, rows: Row[]) {
   const stmts = rows.flatMap((r) => [
-    { sql: `INSERT OR IGNORE INTO symbols (symbol, exchange, name, isin) VALUES (?, 'NSE', ?, ?)`, args: [r.symbol, r.name, r.isin] },
+    { sql: `INSERT OR IGNORE INTO symbols (symbol, exchange, name, isin, active) VALUES (?, 'NSE', ?, ?, ?)`,
+      // a symbol first seen in old files is not in today's file, so it is delisted/renamed
+      args: [r.symbol, r.name || null, r.isin || null, date >= NEW_FORMAT_FROM ? 1 : 0] },
     { sql: `INSERT OR IGNORE INTO prices (symbol, date, open, high, low, close, volume) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       args: [r.symbol, date, r.open, r.high, r.low, r.close, r.volume] },
   ]);
