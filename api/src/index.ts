@@ -9,6 +9,21 @@ const MAX_HISTORY_ROWS = 3000;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SYMBOL = /^[A-Z0-9&-]{1,20}$/;
 
+const CODE = /^[A-Z0-9]{3,12}$/;
+// Which source wins when both have the same day. Flip to 'official' once the
+// comparison (/nps/compare) has been clean for a while. A day that only one source
+// has is always served from that source, and the newest day wins over the source.
+const PREFER = 'npsnav';
+const nps = (rows: any[]) => {
+  // rows: {date, source, nav}; one per date, preferred source first
+  const byDate = new Map<string, any>();
+  for (const r of rows) {
+    const cur = byDate.get(r.date);
+    if (!cur || (r.source === PREFER && cur.source !== PREFER)) byDate.set(r.date, r);
+  }
+  return [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
+};
+
 const json = (body: unknown, status = 200, maxAge = 300) =>
   Response.json(body, { status, headers: { 'Cache-Control': `public, max-age=${maxAge}` } });
 const bad = (msg: string) => json({ error: msg }, 400, 0);
@@ -78,6 +93,52 @@ export async function handle(req: Request, env: Env): Promise<Response> {
         args: [s, date, MAX_HISTORY_ROWS],
       })), 'read');
       return json(rs.flatMap((r) => r.rows));
+    }
+    // ---- NPS NAVs: official NPS CRA file + npsnav.in, merged per day (see PREFER) ----
+    case '/nps/schemes': {
+      const r = await db.execute(`SELECT code, pfm_code AS pfmCode, pfm_name AS pfmName, name FROM nps_schemes ORDER BY code`);
+      return json(r.rows);
+    }
+    case '/nps/latest': {
+      const codes = (p.get('codes') ?? '').toUpperCase().split(',').filter(Boolean);
+      if (!codes.length || codes.length > MAX_SYMBOLS || !codes.every((c) => CODE.test(c))) return bad(`codes: 1-${MAX_SYMBOLS} scheme codes, comma separated`);
+      const rs = await db.batch(codes.map((c) => ({
+        // the latest two days from both sources
+        sql: `SELECT date, source, nav FROM nps_nav WHERE code = ? ORDER BY date DESC, source LIMIT 4`,
+        args: [c],
+      })), 'read');
+      return json(rs.flatMap((r, i) => {
+        const days = nps(r.rows as any[]);
+        return days.length ? [{ code: codes[i], date: days[0].date, nav: Number(days[0].nav) / 1e6, source: days[0].source,
+          prevDate: days[1]?.date ?? null, prevNav: days[1] ? Number(days[1].nav) / 1e6 : null }] : [];
+      }));
+    }
+    case '/nps/history': {
+      const code = (p.get('code') ?? '').toUpperCase();
+      const from = p.get('from') ?? '1970-01-01';
+      const to = p.get('to') ?? '9999-12-31';
+      if (!CODE.test(code) || !DATE.test(from) || !(DATE.test(to) || p.get('to') === null)) return bad('code, from, to=YYYY-MM-DD');
+      const r = await db.execute({
+        sql: `SELECT date, source, nav FROM nps_nav WHERE code = ? AND date >= ? AND date <= ? ORDER BY date DESC LIMIT ?`,
+        args: [code, from, to, MAX_HISTORY_ROWS],
+      });
+      // newest first, like npsnav.in
+      return json(nps(r.rows as any[]).map((x) => ({ date: x.date, nav: Number(x.nav) / 1e6, source: x.source })));
+    }
+    case '/nps/compare': {
+      const days = Math.min(Math.max(parseInt(p.get('days') ?? '30', 10) || 30, 1), 365);
+      const r = await db.execute({ sql: `SELECT * FROM nps_compare ORDER BY date DESC LIMIT ?`, args: [days] });
+      const rows = r.rows as any[];
+      const recent = rows.slice(0, 10);
+      // clean = the last 10 compared days match exactly and npsnav missed nothing
+      const ready = recent.length >= 10 && recent.every((x) => Number(x.mismatched) === 0 && Number(x.only_official) === 0);
+      return json({ readyToSwitch: ready, days: rows }, 200, 60);
+    }
+    case '/nps/diffs': {
+      const date = p.get('date') ?? '';
+      if (!DATE.test(date)) return bad('date=YYYY-MM-DD required');
+      const r = await db.execute({ sql: `SELECT code, official, npsnav FROM nps_diffs WHERE date = ? ORDER BY code LIMIT 500`, args: [date] });
+      return json(r.rows, 200, 60);
     }
     default:
       return json({ error: 'not found' }, 404, 0);

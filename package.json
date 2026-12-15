@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "fetch": "tsx --env-file-if-exists=.env src/run.ts",
-    "test": "tsx src/parse.test.ts"
+    "test": "tsx src/parse.test.ts && tsx src/nps_lib.test.ts",
+    "nps": "tsx --env-file-if-exists=.env src/nps_run.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.14.0",

@@ -37,6 +37,37 @@ Three pieces, each with its own credentials:
 
 The loader creates missing tables itself, so `schema.sql` never needs to be run by hand.
 
+## NPS NAVs (official file next to npsnav.in)
+
+The FinBalance app gets NPS NAVs from npsnav.in, which is a hobby site and can lag (on 15 Dec it still had 11 Dec as its latest day). This loader builds our own copy and compares it with npsnav, so the app can move off npsnav once ours is proven.
+
+- **Official source:** the NPS CRA daily NAV file, `https://www.npscra.proteantech.in/download/NAV_File_DDMMYYYY.zip` (the same file linked as "Download current NAV" on the CRA's NAV Search page). It is a zip with one `.out` text file: `MM/DD/YYYY,PFM code,PFM name,scheme code,scheme name,NAV` (the date is month first), about 294 schemes a day. Scheme codes are the same as npsnav's (`SM001001`).
+- **What we saw (15 Dec 2026):** the official file for a day appears about the next business day, not that evening (the 11 Dec file was published on 14 Dec). Some weekdays have **no** file at all (10 Dec, 1 Dec, 24 Nov), while npsnav has those days. So neither source is complete alone; the API merges them. NAVs matched exactly (294 of 294 schemes) on every day compared so far (7, 8, 9, 11 Dec).
+- **The job:** `npm run nps` (a second job in the same Action, so it can't stop the stock prices) loads the official file for the last 7 days, loads npsnav's NAVs for the same days, writes both to `nps_nav` (one row per scheme, day and `source`) and records the comparison. It skips days already loaded and only calls npsnav for days not yet compared or where npsnav was missing schemes (so a late npsnav fills in by itself).
+
+| Command | What it does |
+|---|---|
+| `npm run nps` | Last 7 days (the daily job) |
+| `npm run nps -- 2026-12-01 2026-12-14` | A date range |
+| `npm run nps -- 2026-12-07 --dry` | Fetch, parse and compare, write nothing (needs no `.env`) |
+| `npm run nps -- <date> --force` | Reload days already marked ok |
+
+Tables: `nps_schemes` (code, PFM, name), `nps_nav` (`source` = `official` or `npsnav`, NAV as integer micro-rupees: 51.7386 is 51738600), `nps_runs` (per-day status), `nps_compare` (per-day counts: both, matched, mismatched, only in one source) and `nps_diffs` (the schemes that differ or are missing).
+
+API (same `x-api-key`):
+
+| Endpoint | Returns |
+|---|---|
+| `/nps/schemes` | Every scheme: code, PFM, name |
+| `/nps/latest?codes=SM001001,SM002001` | Latest NAV per scheme with the day before it (for the daily change), and which source it came from. Up to 100 codes |
+| `/nps/history?code=SM001001&from=2026-01-01` | Daily NAVs, newest first, like npsnav |
+| `/nps/compare?days=30` | The daily comparison rows and `readyToSwitch` |
+| `/nps/diffs?date=2026-12-11` | Which schemes differ that day |
+
+**Which source wins** is one constant, `PREFER` in `api/src/index.ts` (now `npsnav`). Where only one source has a day, that source is used, so a day npsnav hasn't got yet is served from the official file. `readyToSwitch` is true when the last 10 compared days match exactly and npsnav missed nothing; then change `PREFER` to `official`, and later stop calling npsnav.
+
+Not done: the app still reads npsnav only (it would need the API URL and key); the official file lags, so for same-day NAVs a third source (each pension fund's own NAV page, linked from the CRA page) is the next step.
+
 ## Setup (one time)
 
 1. Create a Turso database. Get its URL (`libsql://...`) and two tokens:
@@ -57,7 +88,7 @@ The loader creates missing tables itself, so `schema.sql` never needs to be run 
 | `npm run fetch -- 2024-01-01 2024-12-31` | Loads a date range (a backfill). |
 | `npm run fetch -- 2026-11-25 --force` | Reloads days even if already marked `ok`. |
 | `npm run fetch -- 2026-11-18 2026-11-25 --dry` | Downloads and parses only, writes nothing. Needs no `.env`. |
-| `npm test` | Parser test. |
+| `npm test` | Parser tests (stocks and NPS). |
 
 For each weekday in the range it:
 1. Skips the day if `job_runs` already says `ok` (this saves write quota, so re-running is safe).

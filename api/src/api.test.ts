@@ -22,6 +22,16 @@ assert.ok(since.every((r) => r.date > '2026-11-18'));
 const found = await (await get('/symbols?q=reli')).json() as any[];
 assert.ok(found.some((s) => s.symbol === 'RELIANCE'));
 
+// NPS (skipped until the loader has run once: npm run nps)
+const npsHas = await (await get('/nps/schemes')).json().catch(() => []) as any[];
+if (npsHas.length) {
+  const l = await (await get(`/nps/latest?codes=${npsHas[0].code}`)).json() as any[];
+  assert.ok(l[0].nav > 0 && /^\d{4}-\d{2}-\d{2}$/.test(l[0].date));
+  assert.equal((await get('/nps/latest?codes=bad;x')).status, 400);
+  const c = await (await get('/nps/compare?days=5')).json() as any;
+  assert.ok(Array.isArray(c.days) && typeof c.readyToSwitch === 'boolean');
+}
+
 const st = await (await get('/status')).json() as any;
 assert.match(st.lastOkDate, /^\d{4}-\d{2}-\d{2}$/);
 console.log('api ok', { latest: latest[0], lastOkDate: st.lastOkDate });
