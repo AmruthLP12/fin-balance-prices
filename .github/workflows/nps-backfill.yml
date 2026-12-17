@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       months:
-        description: 'Last N months only (0 = the full history, about 1M rows, once)'
+        description: 'Last N months only (0 = the full history, about 290K rows, once)'
         default: '0'
       force:
         description: 'Redo schemes already finished (true / false)'

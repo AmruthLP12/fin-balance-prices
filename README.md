@@ -66,7 +66,7 @@ API (same `x-api-key`):
 
 **Sources.** Three, per day and scheme, in the `nps_nav` table: `official` (the CRA zip, a day or two late), `trust` (NPS Trust's NAV report, usually the newest day, also official) and `npsnav` (npsnav.in, a gap filler only: its data is licensed for non-commercial use). The API serves, for each day, the first of official, trust, npsnav that has it (`ORDER` in `api/src/index.ts`); the newest day always wins over the source. `/nps/first?code=` (a scheme's earliest NAV and whether its history is backfilled), `/nps/compare?source=trust` shows official vs trust per day, and `readyToSwitch` there is true after 10 clean days. Once npsnav's side is no longer needed, delete the npsnav part of `src/nps_run.ts`.
 
-**Backfill (old contribution dates).** The daily job only keeps the last week, so older dates are empty until you run the backfill once. It reads each scheme's whole history from NPS Trust (1 request per scheme, about 4,000 rows each, about 1M rows in all):
+**Backfill (old contribution dates).** The daily job only keeps the last week, so older dates are empty until you run the backfill once. It reads each scheme's whole history from NPS Trust (1 request per scheme, about 4,000 rows each, about 290K rows in all):
 
 ```
 npm run nps:backfill -- --dry --limit 3     # trial: downloads, writes nothing
@@ -75,7 +75,7 @@ npm run nps:backfill -- --from 2018-01-01   # smaller: only dates from then on
 npm run nps:backfill -- --months 12         # repair a gap in the last year
 ```
 
-Or in GitHub: Actions > NPS backfill > Run workflow. Finished schemes are remembered (`nps_backfill`), so a stopped run resumes. Cost on the Turso free plan (10M rows written a month, 5 GB): the full history is about 1M rows written once (10% of a month) and about 50 MB. Writes are `INSERT OR IGNORE`, so re-running is cheap. The daily job writes about 300 rows a day.
+Or in GitHub: Actions > NPS backfill > Run workflow. Finished schemes are remembered (`nps_backfill`), so a stopped run resumes. Cost on the Turso free plan (10M rows written a month, 5 GB): the full history is about 290K rows written once (3% of a month) and about 20 MB. Writes are `INSERT OR IGNORE`, so re-running is cheap. The daily job writes about 300 rows a day.
 
 Not done: the app still reads npsnav only (it would need the API URL and key); the official file lags, so for same-day NAVs a third source (each pension fund's own NAV page, linked from the CRA page) is the next step.
 
