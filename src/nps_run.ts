@@ -102,46 +102,46 @@ for (let t = Date.parse(from); t <= Date.parse(to); t += day) {
   await new Promise((r) => setTimeout(r, 300));
 }
 
-// Which days still need npsnav's side: never compared, or it was missing some schemes.
-const need: string[] = [];
-for (const date of official.keys()) {
-  if (!db || force) { need.push(date); continue; }
-  const c = await db.execute({ sql: `SELECT only_official FROM nps_compare WHERE date = ?`, args: [date] });
-  if (!c.rows.length || Number(c.rows[0].only_official) > 0) need.push(date);
-}
+// npsnav's side, for EVERY day in the window (not only the days the official file
+// exists): the app reads our API first, so it must hold every day npsnav has.
+// Schemes = those in the official files just read plus those saved before.
+const codes = new Set([...official.values()].flatMap((rows) => rows.map((r) => r.code)));
+if (db) for (const r of (await db.execute(`SELECT code FROM nps_schemes`)).rows) codes.add(String(r.code));
 
-if (need.length) {
-  const codes = [...new Set(need.flatMap((d) => official.get(d)!.map((r) => r.code)))];
-  const wanted = new Set(need);
-  const theirs = new Map<string, Map<string, number>>(); // date -> code -> micro
-  for (const d of need) theirs.set(d, new Map());
-  const out: Nav[] = [];
+const theirs = new Map<string, Map<string, number>>(); // date -> code -> micro
+const out: Nav[] = [];
+if (codes.size) {
+  const list = [...codes];
   let next = 0;
   // a few at a time, so ~300 schemes take about a minute and npsnav isn't hammered
   await Promise.all(Array.from({ length: 4 }, async () => {
-    while (next < codes.length) {
-      const code = codes[next++];
+    while (next < list.length) {
+      const code = list[next++];
       try {
         for (const r of await npsnavHistory(code)) {
-          if (wanted.has(r.date)) { theirs.get(r.date)!.set(code, r.micro); out.push(r); }
+          if (r.date < from || r.date > to) continue;
+          if (!theirs.has(r.date)) theirs.set(r.date, new Map());
+          theirs.get(r.date)!.set(code, r.micro);
+          out.push(r);
         }
       } catch (e) { console.error(`npsnav ${code} FAILED: ${e}`); }
       await new Promise((r) => setTimeout(r, 150));
     }
   }));
+}
 
-  if (db) {
-    const stmts = out.map((r) => ({ sql: `INSERT OR IGNORE INTO nps_nav (source, code, date, nav) VALUES ('npsnav', ?, ?, ?)`, args: [r.code, r.date, r.micro] }));
-    for (let i = 0; i < stmts.length; i += 500) await db.batch(stmts.slice(i, i + 500), 'write');
-  }
-  console.log(`\nofficial vs npsnav.in`);
-  for (const date of need.sort()) {
-    const o = new Map(official.get(date)!.map((r) => [r.code, r.micro]));
-    const { summary: s, diffs } = compareDay(date, o, theirs.get(date)!);
-    console.log(`${date}  official ${s.official}  npsnav ${s.npsnav}  matched ${s.matched}  different ${s.mismatched}  missing in npsnav ${s.onlyOfficial}  extra in npsnav ${s.onlyNpsnav}`);
-    for (const d of diffs.slice(0, 5)) console.log(`   ${d.code}  official ${d.official ?? '-'}  npsnav ${d.npsnav ?? '-'}`);
-    if (db) await save(s, diffs);
-  }
+if (db) {
+  const stmts = out.map((r) => ({ sql: `INSERT OR IGNORE INTO nps_nav (source, code, date, nav) VALUES ('npsnav', ?, ?, ?)`, args: [r.code, r.date, r.micro] }));
+  for (let i = 0; i < stmts.length; i += 500) await db.batch(stmts.slice(i, i + 500), 'write');
+}
+console.log(`\nnpsnav days in window: ${[...theirs.keys()].sort().join(', ') || 'none'}`);
+console.log(`official vs npsnav.in`);
+for (const date of [...official.keys()].sort()) {
+  const o = new Map(official.get(date)!.map((r) => [r.code, r.micro]));
+  const { summary: s, diffs } = compareDay(date, o, theirs.get(date) ?? new Map());
+  console.log(`${date}  official ${s.official}  npsnav ${s.npsnav}  matched ${s.matched}  different ${s.mismatched}  missing in npsnav ${s.onlyOfficial}  extra in npsnav ${s.onlyNpsnav}`);
+  for (const d of diffs.slice(0, 5)) console.log(`   ${d.code}  official ${d.official ?? '-'}  npsnav ${d.npsnav ?? '-'}`);
+  if (db) await save(s, diffs);
 }
 
 async function save(s: Summary, diffs: { date: string; code: string; official: number | null; npsnav: number | null }[]) {
