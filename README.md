@@ -64,7 +64,7 @@ API (same `x-api-key`):
 | `/nps/compare?days=30` | The daily comparison rows and `readyToSwitch` |
 | `/nps/diffs?date=2026-12-11` | Which schemes differ that day |
 
-**Sources.** Three, per day and scheme, in the `nps_nav` table: `official` (the CRA zip, a day or two late), `trust` (NPS Trust's NAV report, usually the newest day, also official) and `npsnav` (npsnav.in, a gap filler only: its data is licensed for non-commercial use). The API serves, for each day, the first of official, trust, npsnav that has it (`ORDER` in `api/src/index.ts`); the newest day always wins over the source. `/nps/compare?source=trust` shows official vs trust per day, and `readyToSwitch` there is true after 10 clean days. Once npsnav's side is no longer needed, delete the npsnav part of `src/nps_run.ts`.
+**Sources.** Three, per day and scheme, in the `nps_nav` table: `official` (the CRA zip, a day or two late), `trust` (NPS Trust's NAV report, usually the newest day, also official) and `npsnav` (npsnav.in, a gap filler only: its data is licensed for non-commercial use). The API serves, for each day, the first of official, trust, npsnav that has it (`ORDER` in `api/src/index.ts`); the newest day always wins over the source. `/nps/first?code=` (a scheme's earliest NAV and whether its history is backfilled), `/nps/compare?source=trust` shows official vs trust per day, and `readyToSwitch` there is true after 10 clean days. Once npsnav's side is no longer needed, delete the npsnav part of `src/nps_run.ts`.
 
 **Backfill (old contribution dates).** The daily job only keeps the last week, so older dates are empty until you run the backfill once. It reads each scheme's whole history from NPS Trust (1 request per scheme, about 4,000 rows each, about 1M rows in all):
 

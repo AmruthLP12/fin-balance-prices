@@ -126,6 +126,17 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       // newest first, like npsnav.in
       return json(nps(r.rows as any[]).map((x) => ({ date: x.date, nav: Number(x.nav) / 1e6, source: x.source })));
     }
+    case '/nps/first': {
+      // The scheme's earliest NAV, and whether its full history has been backfilled
+      // (then "nothing before this date" means the scheme did not exist yet).
+      const code = (p.get('code') ?? '').toUpperCase();
+      if (!CODE.test(code)) return bad('code required');
+      const [d, b] = await db.batch([
+        { sql: `SELECT MIN(date) AS date FROM nps_nav WHERE code = ?`, args: [code] },
+        { sql: `SELECT 1 FROM nps_backfill WHERE code = ?`, args: [code] },
+      ], 'read');
+      return json({ date: d.rows[0]?.date ?? null, backfilled: b.rows.length > 0 }, 200, 3600);
+    }
     case '/nps/compare': {
       const days = Math.min(Math.max(parseInt(p.get('days') ?? '30', 10) || 30, 1), 365);
       if (p.get('source') === 'trust') {
