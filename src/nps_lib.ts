@@ -30,6 +30,28 @@ export function parseNpsnavHistory(code: string, body: any): Nav[] {
   return out;
 }
 
+// NPS Trust (npstrust.org.in) NAV report, tab separated with a header row. Both the
+// all-schemes dump (nav-report-excel) and a scheme's history (scheme-wise-nav-report-excel):
+//   ID  DATE OF NAV  [PFM ID]  PFM NAME  SCHEME ID  SCHEME NAME  NAV VALUE      (date is YYYY-MM-DD)
+export function parseTrust(text: string): Nav[] {
+  const lines = text.split(/\r?\n/);
+  const head = (lines.shift() ?? '').split('\t').map((h) => h.trim().toUpperCase());
+  const at = (n: string) => head.indexOf(n);
+  const [iDate, iPfm, iPfmName, iCode, iName, iNav] = ['DATE OF NAV', 'PFM ID', 'PFM NAME', 'SCHEME ID', 'SCHEME NAME', 'NAV VALUE'].map(at);
+  if (iDate < 0 || iCode < 0 || iNav < 0) return [];
+  const out: Nav[] = [];
+  for (const line of lines) {
+    const c = line.split('\t');
+    const date = (c[iDate] ?? '').trim();
+    const code = (c[iCode] ?? '').trim();
+    const n = micro((c[iNav] ?? '').trim());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^[A-Z]{2}\d+$/.test(code) || !(n > 0)) continue;
+    out.push({ date, code, micro: n, pfm: iPfm < 0 ? `PFM${code.slice(2, 5)}` : (c[iPfm] ?? '').trim(),
+      pfmName: (c[iPfmName] ?? '').trim(), name: (c[iName] ?? '').trim() });
+  }
+  return out;
+}
+
 export type Diff = { date: string; code: string; official: number | null; npsnav: number | null };
 export type Summary = {
   date: string; official: number; npsnav: number; both: number;

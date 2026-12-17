@@ -1,0 +1,25 @@
+name: NPS backfill
+# Run by hand: Actions > NPS backfill > Run workflow. Loads each scheme's NAV history from
+# NPS Trust into the database, so the app can look up the NAV on any old date.
+on:
+  workflow_dispatch:
+    inputs:
+      months:
+        description: 'Last N months only (0 = the full history, about 1M rows, once)'
+        default: '0'
+      force:
+        description: 'Redo schemes already finished (true / false)'
+        default: 'false'
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run nps:backfill -- --months ${{ inputs.months }} ${{ inputs.force == 'true' && '--force' || '' }}
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}

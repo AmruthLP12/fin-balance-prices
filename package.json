@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "fetch": "tsx --env-file-if-exists=.env src/run.ts",
-    "test": "tsx src/parse.test.ts && tsx src/nps_lib.test.ts",
-    "nps": "tsx --env-file-if-exists=.env src/nps_run.ts"
+    "test": "tsx src/parse.test.ts && tsx src/nps_lib.test.ts && tsx api/src/nps.test.ts",
+    "nps": "tsx --env-file-if-exists=.env src/nps_run.ts",
+    "nps:backfill": "tsx --env-file-if-exists=.env src/nps_backfill.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.14.0",

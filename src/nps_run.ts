@@ -8,6 +8,7 @@ import { createClient } from '@libsql/client';
 import { unzipSync, strFromU8 } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { compareDay, parseNpsnavHistory, parseOfficial, type Nav, type Summary } from './nps_lib.ts';
+import { trustLatest } from './nps_trust.ts';
 
 const args = process.argv.slice(2);
 const dry = args.includes('--dry');
@@ -100,6 +101,37 @@ for (let t = Date.parse(from); t <= Date.parse(to); t += day) {
     if (db) await db.execute({ sql: `INSERT OR REPLACE INTO nps_runs VALUES (?, 'failed', 0, ?)`, args: [date, String(e)] });
   }
   await new Promise((r) => setTimeout(r, 300));
+}
+
+// NPS Trust: every scheme's newest NAV, often a day ahead of the official file. Same-day,
+// official, no licence problem. A failure here must not stop the rest of the job.
+try {
+  const rows = await trustLatest();
+  if (db) {
+    const stmts = rows.flatMap((r) => [
+      { sql: `INSERT OR IGNORE INTO nps_schemes (code, pfm_code, pfm_name, name) VALUES (?, ?, ?, ?)`, args: [r.code, r.pfm, r.pfmName, r.name] },
+      { sql: `INSERT OR IGNORE INTO nps_nav (source, code, date, nav) VALUES ('trust', ?, ?, ?)`, args: [r.code, r.date, r.micro] },
+    ]);
+    for (let i = 0; i < stmts.length; i += 500) await db.batch(stmts.slice(i, i + 500), 'write');
+  }
+  console.log(`NPS Trust: ${rows.length} schemes for ${[...new Set(rows.map((r) => r.date))].join(', ')}${dry ? ' (dry)' : ''}`);
+} catch (e) {
+  console.error(`NPS Trust FAILED: ${e}`);
+}
+
+// official file vs NPS Trust, for the days where both exist (the trust side is whatever the
+// database holds, from the daily dump and the backfill)
+if (db) {
+  for (const date of [...official.keys()].sort()) {
+    const t = await db.execute({ sql: `SELECT code, nav FROM nps_nav WHERE source = 'trust' AND date = ?`, args: [date] });
+    if (!t.rows.length) continue;
+    const o = new Map(official.get(date)!.map((r) => [r.code, r.micro]));
+    const { summary: s, diffs } = compareDay(date, o, new Map(t.rows.map((x) => [String(x.code), Number(x.nav)])));
+    console.log(`${date}  official vs trust: matched ${s.matched}  different ${s.mismatched}  only official ${s.onlyOfficial}  only trust ${s.onlyNpsnav}`);
+    for (const d of diffs.filter((x) => x.official !== null && x.npsnav !== null).slice(0, 5)) console.log(`   ${d.code}  official ${d.official}  trust ${d.npsnav}`);
+    await db.execute({ sql: `INSERT OR REPLACE INTO nps_trust_compare VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [s.date, s.official, s.npsnav, s.both, s.matched, s.mismatched, s.onlyOfficial, s.onlyNpsnav, new Date().toISOString()] });
+  }
 }
 
 // npsnav's side, for EVERY day in the window (not only the days the official file

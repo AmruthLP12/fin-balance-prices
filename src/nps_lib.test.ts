@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseOfficial, parseNpsnavHistory, compareDay, readyToSwitch } from './nps_lib.ts';
+import { parseOfficial, parseNpsnavHistory, parseTrust, compareDay, readyToSwitch } from './nps_lib.ts';
 
 const file = `12/11/2026,PFM001,SBI PENSION FUNDS PRIVATE LIMITED,SM001001,SBI PENSION FUND SCHEME - CENTRAL GOVT,51.7386\r
 12/11/2026,PFM002,UTI PENSION FUND LIMITED,SM002001,NPS TRUST- A/C - UTI PENSION FUND SCHEME - CENTRAL GOVT,50.1\r
@@ -30,4 +30,14 @@ const good = { date: 'd', official: 5, npsnav: 5, both: 5, matched: 5, mismatche
 assert.equal(readyToSwitch(Array(10).fill(good)), true);
 assert.equal(readyToSwitch([...Array(9).fill(good), { ...good, mismatched: 1 }]), false);
 assert.equal(readyToSwitch(Array(5).fill(good)), false); // not enough days yet
+// NPS Trust: the all-schemes dump (no PFM ID column) and a scheme's history (with one)
+const dump = 'ID\tDATE OF NAV\tPFM NAME\tSCHEME ID\tSCHEME NAME\tNAV VALUE\r\n1\t2026-12-16\tSBI Pension Funds Pvt. Ltd.\tSM001001\tSBI CENTRAL GOVT\t51.6787\r\nbad\tline\n';
+const t1 = parseTrust(dump);
+assert.equal(t1.length, 1);
+assert.deepEqual([t1[0].date, t1[0].code, t1[0].micro, t1[0].pfm], ['2026-12-16', 'SM001001', 51678700, 'PFM001']);
+const tHist = 'ID\tDATE OF NAV\tPFM ID\tPFM NAME\tSCHEME ID\tSCHEME NAME\tNAV VALUE\n1\t2026-12-15\tPFM001\tSBI\tSM001001\tSBI CENTRAL GOVT\t51.7815\n2\t2026-12-14\tPFM001\tSBI\tSM001001\tSBI CENTRAL GOVT\t0\n';
+const t2 = parseTrust(tHist);
+assert.equal(t2.length, 1);                       // a zero NAV is dropped
+assert.equal(t2[0].pfm, 'PFM001');
+assert.deepEqual(parseTrust('<html>403 Forbidden</html>'), []);
 console.log('nps lib ok');

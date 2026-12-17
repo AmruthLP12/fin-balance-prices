@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS nps_schemes (
   pfm_name TEXT,
   name     TEXT
 );
--- One NAV per scheme per day per source ('official' = NPS CRA file, 'npsnav' = npsnav.in).
+-- One NAV per scheme per day per source ('official' = NPS CRA file, 'trust' = NPS Trust
+-- report, 'npsnav' = npsnav.in).
 -- nav is integer micro-rupees: 51.7386 -> 51738600.
 CREATE TABLE IF NOT EXISTS nps_nav (
   source TEXT NOT NULL,
@@ -69,3 +70,23 @@ CREATE TABLE IF NOT EXISTS nps_diffs (
   npsnav   INTEGER,
   PRIMARY KEY (date, code)
 ) WITHOUT ROWID;
+
+-- Per day: official file vs NPS Trust (same shape as nps_compare; npsnav column = trust).
+CREATE TABLE IF NOT EXISTS nps_trust_compare (
+  date          TEXT PRIMARY KEY,
+  official      INTEGER,
+  trust         INTEGER,
+  both          INTEGER,
+  matched       INTEGER,
+  mismatched    INTEGER,
+  only_official INTEGER,
+  only_trust    INTEGER,
+  checked_at    TEXT
+);
+-- Which schemes have had their full NPS Trust history loaded (so a backfill can resume).
+CREATE TABLE IF NOT EXISTS nps_backfill (
+  code    TEXT PRIMARY KEY,
+  rows    INTEGER,
+  oldest  TEXT,
+  done_at TEXT
+);

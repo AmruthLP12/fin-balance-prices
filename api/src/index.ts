@@ -10,16 +10,17 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SYMBOL = /^[A-Z0-9&-]{1,20}$/;
 
 const CODE = /^[A-Z0-9]{3,12}$/;
-// Which source wins when both have the same day. Flip to 'official' once the
-// comparison (/nps/compare) has been clean for a while. A day that only one source
-// has is always served from that source, and the newest day wins over the source.
-const PREFER = 'npsnav';
-const nps = (rows: any[]) => {
-  // rows: {date, source, nav}; one per date, preferred source first
+// Which source wins when several have the same day. NPS Trust and the CRA file are both
+// official; npsnav.in is only a gap filler (its licence is non-commercial). A day that only
+// one source has is served from that source, and the newest day always wins over the source.
+const ORDER = ['official', 'trust', 'npsnav'];
+const rank = (s: string) => { const i = ORDER.indexOf(s); return i < 0 ? ORDER.length : i; };
+export const nps = (rows: any[]) => {
+  // rows: {date, source, nav}; one per date, best source first
   const byDate = new Map<string, any>();
   for (const r of rows) {
     const cur = byDate.get(r.date);
-    if (!cur || (r.source === PREFER && cur.source !== PREFER)) byDate.set(r.date, r);
+    if (!cur || rank(r.source) < rank(cur.source)) byDate.set(r.date, r);
   }
   return [...byDate.values()].sort((a, b) => (a.date < b.date ? 1 : -1));
 };
@@ -94,7 +95,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       })), 'read');
       return json(rs.flatMap((r) => r.rows));
     }
-    // ---- NPS NAVs: official NPS CRA file + npsnav.in, merged per day (see PREFER) ----
+    // ---- NPS NAVs: official NPS CRA file + npsnav.in, merged per day (see ORDER) ----
     case '/nps/schemes': {
       const r = await db.execute(`SELECT code, pfm_code AS pfmCode, pfm_name AS pfmName, name FROM nps_schemes ORDER BY code`);
       return json(r.rows);
@@ -103,8 +104,8 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       const codes = (p.get('codes') ?? '').toUpperCase().split(',').filter(Boolean);
       if (!codes.length || codes.length > MAX_SYMBOLS || !codes.every((c) => CODE.test(c))) return bad(`codes: 1-${MAX_SYMBOLS} scheme codes, comma separated`);
       const rs = await db.batch(codes.map((c) => ({
-        // the latest two days from both sources
-        sql: `SELECT date, source, nav FROM nps_nav WHERE code = ? ORDER BY date DESC, source LIMIT 4`,
+        // the latest two days from every source
+        sql: `SELECT date, source, nav FROM nps_nav WHERE code = ? ORDER BY date DESC, source LIMIT 6`,
         args: [c],
       })), 'read');
       return json(rs.flatMap((r, i) => {
@@ -127,6 +128,13 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     }
     case '/nps/compare': {
       const days = Math.min(Math.max(parseInt(p.get('days') ?? '30', 10) || 30, 1), 365);
+      if (p.get('source') === 'trust') {
+        // official file vs NPS Trust
+        const t = await db.execute({ sql: `SELECT * FROM nps_trust_compare ORDER BY date DESC LIMIT ?`, args: [days] });
+        const rows = t.rows as any[];
+        const ok = rows.slice(0, 10).length >= 10 && rows.slice(0, 10).every((x) => Number(x.mismatched) === 0 && Number(x.both) > 0);
+        return json({ readyToSwitch: ok, days: rows }, 200, 60);
+      }
       const r = await db.execute({ sql: `SELECT * FROM nps_compare ORDER BY date DESC LIMIT ?`, args: [days] });
       const rows = r.rows as any[];
       const recent = rows.slice(0, 10);
