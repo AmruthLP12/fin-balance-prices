@@ -21,6 +21,9 @@ assert.ok(since.every((r) => r.date > '2026-11-18'));
 
 const found = await (await get('/symbols?q=reli')).json() as any[];
 assert.ok(found.some((s) => s.symbol === 'RELIANCE'));
+// several words: each must match the symbol or the name, in any order
+const words = await (await get('/symbols?q=industries%20reliance')).json() as any[];
+assert.ok(words.some((s) => s.symbol === 'RELIANCE'));
 
 // NPS (skipped until the loader has run once: npm run nps)
 const npsHas = await (await get('/nps/schemes')).json().catch(() => []) as any[];

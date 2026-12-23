@@ -58,9 +58,14 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     case '/symbols': {
       const q = (p.get('q') ?? '').trim().toUpperCase();
       if (q.length < 2) return bad('q needs at least 2 characters');
+      // Every word must appear in the symbol or the name (NSE names are short, e.g.
+      // "ZERODHAAMC - MID150CASE", so "zerodha midcap 150" has to match word by word).
+      const words = q.replace(/[%_]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 5);
+      if (!words.length) return bad('q needs at least 2 characters');
       const r = await db.execute({
-        sql: `SELECT symbol, name, isin FROM symbols WHERE symbol LIKE ? OR UPPER(name) LIKE ? ORDER BY symbol LIMIT 20`,
-        args: [`${q}%`, `%${q}%`],
+        sql: `SELECT symbol, name, isin FROM symbols WHERE ${words.map(() => '(symbol LIKE ? OR UPPER(name) LIKE ?)').join(' AND ')}
+              ORDER BY symbol LIKE ? DESC, symbol LIMIT 20`,
+        args: [...words.flatMap((w) => [`%${w}%`, `%${w}%`]), `${words[0]}%`],
       });
       return json(r.rows);
     }
