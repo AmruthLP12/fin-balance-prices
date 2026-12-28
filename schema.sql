@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS job_runs (
   rows_written INTEGER,
   message      TEXT
 );
+CREATE TABLE IF NOT EXISTS bse_runs (
+  date         TEXT PRIMARY KEY,
+  status       TEXT,
+  rows_written INTEGER,
+  message      TEXT
+);
 CREATE TABLE IF NOT EXISTS nps_schemes (
   code     TEXT PRIMARY KEY,
   pfm_code TEXT,

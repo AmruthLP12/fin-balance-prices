@@ -21,6 +21,7 @@ Three pieces, each with its own credentials:
 
 - **Source:** NSE end-of-day "bhavcopy" files. Free and official, but only closing data (open, high, low, close, volume), no live prices.
 - **Coverage:** 2000-01-03 to the latest trading day. NSE has files back to 1998; earlier years were not loaded.
+- **BSE-only stocks** are added by a second job, see below.
 - **Series kept:** `EQ`, `BE`, `BZ`, `SM` (normal, trade-for-trade, surveillance, SME). Bonds, T-bills and other series are skipped. About 3,300 stocks per day today.
 - **Prices are integer paise.** 251730 means ₹2,517.30. Divide by 100 for rupees.
 - **Prices are raw, not split-adjusted.** A stock that split 1:5 shows a lower price after the split date. The empty `corporate_actions` table is reserved for adjusting later.
@@ -36,6 +37,25 @@ Three pieces, each with its own credentials:
 | `corporate_actions` | Reserved for splits and bonuses. Empty. |
 
 The loader creates missing tables itself, so `schema.sql` never needs to be run by hand.
+
+## BSE-only stocks
+
+Some listed companies trade only on BSE (Anjani Foods, Amerise Biosciences and about 2,300 others). The `bse` job loads them next to the NSE ones, so the app can search and price them the same way.
+
+- **Source:** BSE's daily equity bhavcopy, `BhavCopy_BSE_CM_0_0_0_YYYYMMDD_F_0000.CSV` (the new layout, available from 2024-01-01). A day with no file (holiday, not published yet) comes back as an HTML page with HTTP 200, not a 404; the loader treats that as "no file".
+- **Only companies not on NSE:** a BSE row is skipped when its ISIN belongs to an active NSE symbol. NSE-listed stocks keep their NSE price. So the NSE job must have run first (the Action runs `bse` after `fetch`).
+- **Symbol:** the BSE ticker (`ANJANIFOODS`). If another company already uses that ticker, the numeric scrip code (`511153`) is used instead. Once chosen, a company keeps its symbol. Rows are in the same `symbols` (with `exchange = 'BSE'`) and `prices` tables, so `/symbols`, `/prices/*` need no change.
+- **All BSE groups are kept** (A, B, X, XT, T, Z, M, ...), stocks only (`FinInstrmTp = STK`). BSE-only companies are mostly small or thinly traded, so a close can be unchanged for days.
+- **Runs:** `bse_runs` table (one row per day, like `job_runs`).
+
+| Command | What it does |
+|---|---|
+| `npm run bse` | Last 5 days (the daily job) |
+| `npm run bse -- 2024-01-01 2026-12-24` | A date range (backfill; about 2,300 price rows a day, about 1.6M rows for everything since 2024-01-01, so use a later start date if you are close to Turso's monthly limit) |
+| `npm run bse -- 2026-12-24 --dry` | Fetch and parse, write nothing |
+| `npm run bse -- <date> --force` | Reload days already marked ok |
+
+Not done: BSE history before 2024 (older, different file layout), split adjustment (same as NSE).
 
 ## NPS NAVs (official file next to npsnav.in)
 
