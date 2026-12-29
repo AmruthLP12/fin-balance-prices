@@ -57,6 +57,15 @@ Some listed companies trade only on BSE (Anjani Foods, Amerise Biosciences and a
 
 Not done: BSE history before 2024 (older, different file layout), split adjustment (same as NSE).
 
+## Mutual fund NAVs
+
+`npm run amfi` reads AMFI's daily `NAVAll.txt` and keeps the latest NAV of every scheme in `mf_nav`
+(about 14,000 rows; only newer or corrected NAVs are written). The `amfi` job in `daily.yml` runs it on both
+schedules. The app asks `GET /mf/latest?codes=120503,119551` for the schemes it holds, and downloads the AMFI
+file itself only when this answer is missing or old. History is not stored.
+
+`npm run amfi -- --dry` parses the file without touching the database.
+
 ## NPS NAVs (official file next to npsnav.in)
 
 The FinBalance app gets NPS NAVs from npsnav.in, which is a hobby site and can lag (on 15 Dec it still had 11 Dec as its latest day). This loader builds our own copy and compares it with npsnav, so the app can move off npsnav once ours is proven.

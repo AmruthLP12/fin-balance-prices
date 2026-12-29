@@ -100,6 +100,16 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       })), 'read');
       return json(rs.flatMap((r) => r.rows));
     }
+    // ---- Mutual fund NAVs: the latest one per scheme, from AMFI's file ----
+    case '/mf/latest': {
+      const codes = (p.get('codes') ?? '').split(',').filter(Boolean);
+      if (!codes.length || codes.length > MAX_SYMBOLS || !codes.every((c) => /^\d{1,9}$/.test(c))) return bad(`codes: 1-${MAX_SYMBOLS} scheme codes, comma separated`);
+      const r = await db.execute({
+        sql: `SELECT code, date, nav FROM mf_nav WHERE code IN (${codes.map(() => '?').join(',')})`,
+        args: codes.map(Number),
+      });
+      return json(r.rows);
+    }
     // ---- NPS NAVs: official NPS CRA file + npsnav.in, merged per day (see ORDER) ----
     case '/nps/schemes': {
       const r = await db.execute(`SELECT code, pfm_code AS pfmCode, pfm_name AS pfmName, name FROM nps_schemes ORDER BY code`);

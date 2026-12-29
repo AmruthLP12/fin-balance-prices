@@ -96,3 +96,9 @@ CREATE TABLE IF NOT EXISTS nps_backfill (
   oldest  TEXT,
   done_at TEXT
 );
+-- Latest NAV of every mutual fund scheme (AMFI's daily file). nav is rupees as published.
+CREATE TABLE IF NOT EXISTS mf_nav (
+  code INTEGER PRIMARY KEY,
+  date TEXT NOT NULL,
+  nav  TEXT NOT NULL
+);
