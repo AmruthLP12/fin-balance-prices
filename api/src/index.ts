@@ -110,6 +110,18 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       });
       return json(r.rows);
     }
+    case '/mf/history': {
+      const code = p.get('code') ?? '';
+      const from = p.get('from') ?? '1970-01-01';
+      const to = p.get('to') ?? '9999-12-31';
+      if (!/^\d{1,9}$/.test(code) || !DATE.test(from) || !(DATE.test(to) || p.get('to') === null)) return bad('code, from, to=YYYY-MM-DD');
+      // newest first
+      const r = await db.execute({
+        sql: `SELECT date, nav FROM mf_history WHERE code = ? AND date >= ? AND date <= ? ORDER BY date DESC LIMIT ?`,
+        args: [Number(code), from, to, MAX_HISTORY_ROWS],
+      });
+      return json(r.rows);
+    }
     // ---- NPS NAVs: official NPS CRA file + npsnav.in, merged per day (see ORDER) ----
     case '/nps/schemes': {
       const r = await db.execute(`SELECT code, pfm_code AS pfmCode, pfm_name AS pfmName, name FROM nps_schemes ORDER BY code`);

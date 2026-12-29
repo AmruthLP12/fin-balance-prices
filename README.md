@@ -62,7 +62,17 @@ Not done: BSE history before 2024 (older, different file layout), split adjustme
 `npm run amfi` reads AMFI's daily `NAVAll.txt` and keeps the latest NAV of every scheme in `mf_nav`
 (about 14,000 rows; only newer or corrected NAVs are written). The `amfi` job in `daily.yml` runs it on both
 schedules. The app asks `GET /mf/latest?codes=120503,119551` for the schemes it holds, and downloads the AMFI
-file itself only when this answer is missing or old. History is not stored.
+file itself only when this answer is missing or old.
+
+Past NAVs are in `mf_history`, served newest first by `GET /mf/history?code=120503&from=&to=`. The daily job
+adds the last week's; older months are loaded by hand, as slowly as you like:
+
+```
+npm run amfi:backfill        # one more month, newest first (about 170,000 rows)
+npm run amfi:backfill -- 3   # three more months
+```
+
+The app uses this history only when MFapi cannot give it.
 
 `npm run amfi -- --dry` parses the file without touching the database.
 

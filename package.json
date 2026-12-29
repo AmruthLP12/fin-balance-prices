@@ -7,6 +7,7 @@
     "test": "tsx src/parse.test.ts && tsx src/bse_lib.test.ts && tsx src/amfi_lib.test.ts && tsx src/nps_lib.test.ts && tsx api/src/nps.test.ts",
     "bse": "tsx --env-file-if-exists=.env src/bse_run.ts",
     "amfi": "tsx --env-file-if-exists=.env src/amfi_run.ts",
+    "amfi:backfill": "tsx --env-file-if-exists=.env src/amfi_backfill.ts",
     "nps": "tsx --env-file-if-exists=.env src/nps_run.ts",
     "nps:backfill": "tsx --env-file-if-exists=.env src/nps_backfill.ts",
     "nps:status": "tsx --env-file-if-exists=.env src/nps_status.ts"

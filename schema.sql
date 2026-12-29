@@ -102,3 +102,15 @@ CREATE TABLE IF NOT EXISTS mf_nav (
   date TEXT NOT NULL,
   nav  TEXT NOT NULL
 );
+-- Past NAVs, one per scheme per day; mf_backfill remembers the months already loaded.
+CREATE TABLE IF NOT EXISTS mf_history (
+  code INTEGER NOT NULL,
+  date TEXT NOT NULL,
+  nav  TEXT NOT NULL,
+  PRIMARY KEY (code, date)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS mf_backfill (
+  month   TEXT PRIMARY KEY,
+  rows    INTEGER,
+  done_at TEXT
+);

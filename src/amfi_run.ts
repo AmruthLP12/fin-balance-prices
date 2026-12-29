@@ -4,6 +4,7 @@
 import { createClient } from '@libsql/client';
 import { readFileSync } from 'node:fs';
 import { parseAmfi } from './amfi_lib.ts';
+import { downloadHistory, saveHistory } from './amfi_history.ts';
 
 const dry = process.argv.includes('--dry');
 if (!dry && !process.env.TURSO_DATABASE_URL) throw new Error('TURSO_DATABASE_URL missing');
@@ -28,4 +29,10 @@ if (!dry) {
   }
 }
 const newest = rows.reduce((a, r) => (r.date > a ? r.date : a), '');
+// The last week of history too, so a skipped day is filled by the next run.
+if (!dry) {
+  const db = createClient({ url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN });
+  const added = await saveHistory(db, await downloadHistory(new Date(Date.now() - 7 * 86400000), new Date()));
+  console.log(`history: ${added} rows added`);
+}
 console.log(`${rows.length} schemes, newest ${newest}, ${written} rows written${dry ? ' (dry)' : ''}`);
