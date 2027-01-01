@@ -69,6 +69,16 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       });
       return json(r.rows);
     }
+    // Which exchange each symbol's prices come from: NSE, or BSE for BSE-only stocks.
+    case '/symbols/exchange': {
+      const symbols = symbolsParam(p);
+      if (!symbols) return bad(`symbols: 1-${MAX_SYMBOLS} uppercase tickers, comma separated`);
+      const r = await db.execute({
+        sql: `SELECT symbol, exchange FROM symbols WHERE symbol IN (${symbols.map(() => '?').join(',')})`,
+        args: symbols,
+      });
+      return json(r.rows, 200, 3600);
+    }
     case '/prices/latest': {
       const symbols = symbolsParam(p);
       if (!symbols) return bad(`symbols: 1-${MAX_SYMBOLS} uppercase tickers, comma separated`);
